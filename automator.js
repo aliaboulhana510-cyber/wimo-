@@ -164,7 +164,12 @@ async function fillGeneric(page, customer, log) {
 
 async function runOrderAutomation(config, log) {
   const { url, count, headless, delay } = config;
-  const browser = await chromium.launch({ headless: headless !== false });
+  // Sur Railway (env de prod), toujours headless
+  const isHeadless = process.env.RAILWAY_ENVIRONMENT ? true : headless !== false;
+  const browser = await chromium.launch({
+    headless: isHeadless,
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+  });
 
   for (let i = 1; i <= count; i++) {
     if (!browser.isConnected()) break;
