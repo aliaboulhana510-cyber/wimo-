@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Commande Confirmee - TestShop</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="container header-inner">
+      <div class="logo">TestShop</div>
+      <nav>
+        <a href="index.html">Boutique</a>
+        <a href="admin.html">Admin</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container confirmation-page">
+    <div class="confirmation-box">
+      <div class="success-icon">✓</div>
+      <h1>Commande Confirmee !</h1>
+      <p class="order-id">Numero de commande : <strong id="orderId"></strong></p>
+      <p class="success-msg">Votre commande a ete enregistree avec succes. Vous serez contacte pour la livraison.</p>
+
+      <div class="confirmation-details" id="confirmationDetails"></div>
+
+      <div class="confirmation-actions">
+        <a href="index.html" class="btn-primary">Continuer mes achats</a>
+        <a href="admin.html" class="btn-outline">Voir toutes les commandes</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p>Site de demonstration - Aucune vraie transaction</p>
+    </div>
+  </footer>
+
+  <script src="data.js"></script>
+  <script src="cart.js"></script>
+  <script src="confirmation.js"></script>
+</body>
+</html>

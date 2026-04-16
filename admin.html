@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin - TestShop</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="container header-inner">
+      <div class="logo">TestShop <span class="admin-badge">Admin</span></div>
+      <nav>
+        <a href="index.html">Boutique</a>
+        <a href="admin.html" class="active">Admin</a>
+      </nav>
+      <button class="btn-danger-sm" onclick="clearAllOrders()">Vider les commandes</button>
+    </div>
+  </header>
+
+  <main class="container admin-page">
+    <div class="admin-header">
+      <h1>Tableau de bord - Commandes</h1>
+      <div class="admin-stats" id="adminStats"></div>
+    </div>
+
+    <!-- FILTERS -->
+    <div class="admin-filters">
+      <input type="text" id="searchInput" placeholder="Rechercher par nom, tel ou ID..." oninput="filterOrders()" />
+      <select id="statusFilter" onchange="filterOrders()">
+        <option value="">Tous les statuts</option>
+        <option value="En attente">En attente</option>
+        <option value="Confirmee">Confirmee</option>
+        <option value="En livraison">En livraison</option>
+        <option value="Livree">Livree</option>
+        <option value="Annulee">Annulee</option>
+      </select>
+    </div>
+
+    <!-- ORDERS TABLE -->
+    <div class="orders-table-wrapper">
+      <table class="orders-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Date</th>
+            <th>Client</th>
+            <th>Telephone</th>
+            <th>Wilaya</th>
+            <th>Total</th>
+            <th>Statut</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="ordersTableBody"></tbody>
+      </table>
+      <div class="empty-state" id="emptyState" style="display:none;">
+        <p>Aucune commande pour le moment.</p>
+        <a href="index.html" class="btn-primary">Passer une commande test</a>
+      </div>
+    </div>
+  </main>
+
+  <!-- ORDER DETAIL MODAL -->
+  <div class="modal-overlay" id="modalOverlay" onclick="closeModal()"></div>
+  <div class="modal" id="orderModal">
+    <div class="modal-header">
+      <h3 id="modalTitle">Detail commande</h3>
+      <button class="close-btn" onclick="closeModal()">&times;</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <p>Site de demonstration - Aucune vraie transaction</p>
+    </div>
+  </footer>
+
+  <script src="data.js"></script>
+  <script src="cart.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

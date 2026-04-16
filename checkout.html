@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Checkout - TestShop</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="container header-inner">
+      <div class="logo">TestShop</div>
+      <nav>
+        <a href="index.html">Boutique</a>
+        <a href="admin.html">Admin</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container checkout-page">
+    <div class="checkout-steps">
+      <span class="step done">Panier</span>
+      <span class="step-arrow">></span>
+      <span class="step active">Livraison</span>
+      <span class="step-arrow">></span>
+      <span class="step">Confirmation</span>
+    </div>
+
+    <div class="checkout-layout">
+      <!-- FORM -->
+      <div class="checkout-form-box">
+        <h2>Informations de livraison</h2>
+        <form id="checkoutForm" onsubmit="submitOrder(event)">
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Prenom *</label>
+              <input type="text" id="firstName" placeholder="Mohamed" required />
+            </div>
+            <div class="form-group">
+              <label>Nom *</label>
+              <input type="text" id="lastName" placeholder="Benali" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Telephone *</label>
+            <input type="tel" id="phone" placeholder="0555 123 456" required pattern="[0-9\s\+\-]{9,15}" />
+          </div>
+
+          <div class="form-group">
+            <label>Wilaya *</label>
+            <select id="wilaya" required>
+              <option value="">-- Choisir une wilaya --</option>
+              <option>Alger</option>
+              <option>Oran</option>
+              <option>Constantine</option>
+              <option>Annaba</option>
+              <option>Blida</option>
+              <option>Batna</option>
+              <option>Setif</option>
+              <option>Djelfa</option>
+              <option>Tizi Ouzou</option>
+              <option>Bejaia</option>
+              <option>Tlemcen</option>
+              <option>Biskra</option>
+              <option>Skikda</option>
+              <option>Guelma</option>
+              <option>Souk Ahras</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Commune *</label>
+            <input type="text" id="commune" placeholder="Votre commune" required />
+          </div>
+
+          <div class="form-group">
+            <label>Adresse complete *</label>
+            <textarea id="address" rows="3" placeholder="Rue, cite, numero..." required></textarea>
+          </div>
+
+          <div class="form-group">
+            <label>Note (optionnel)</label>
+            <textarea id="note" rows="2" placeholder="Instructions speciales pour la livraison..."></textarea>
+          </div>
+
+          <!-- PAYMENT METHOD -->
+          <div class="payment-section">
+            <h3>Mode de paiement</h3>
+            <div class="payment-option selected">
+              <div class="payment-icon">💵</div>
+              <div>
+                <strong>Cash on Delivery (COD)</strong>
+                <p>Payez en especes a la reception de votre colis</p>
+              </div>
+              <span class="check-icon">✓</span>
+            </div>
+          </div>
+
+          <button type="submit" class="btn-primary btn-full btn-large" id="submitBtn">
+            Confirmer la commande
+          </button>
+        </form>
+      </div>
+
+      <!-- ORDER SUMMARY -->
+      <div class="order-summary">
+        <h3>Recapitulatif</h3>
+        <div id="summaryItems"></div>
+        <div class="summary-line">
+          <span>Sous-total</span>
+          <span id="summarySubtotal">0 DA</span>
+        </div>
+        <div class="summary-line">
+          <span>Livraison</span>
+          <span class="free-delivery">Gratuite</span>
+        </div>
+        <div class="summary-line total-line">
+          <strong>Total</strong>
+          <strong id="summaryTotal">0 DA</strong>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p>Site de demonstration - Aucune vraie transaction</p>
+    </div>
+  </footer>
+
+  <script src="data.js"></script>
+  <script src="cart.js"></script>
+  <script src="checkout.js"></script>
+</body>
+</html>
