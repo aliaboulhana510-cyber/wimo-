@@ -27,26 +27,173 @@ function generateFakeCustomer() {
     address   : `${rand(STREETS)}, ${Math.floor(Math.random() * 200) + 1}`,
     city      : rand(WILAYAS),
     zip       : String(Math.floor(Math.random() * 90000) + 10000),
-    note      : 'Commande de test - veuillez ignorer'
+    note      : 'Commande de test'
   };
 }
 
-// ── Strategies de remplissage selon la plateforme ──────────────────────────
+// ── Detection de la plateforme ─────────────────────────────────────────────
 
 async function detectPlatform(page) {
   const html = await page.content();
+  if (html.includes('Shopify') || html.includes('shopify') || html.includes('myshopify')) return 'shopify';
   if (html.includes('woocommerce') || html.includes('WooCommerce')) return 'woocommerce';
-  if (html.includes('Shopify') || html.includes('shopify')) return 'shopify';
   return 'generic';
 }
+
+function detectPageType(url) {
+  const u = url.toLowerCase();
+  if (u.includes('/checkout') || u.includes('checkout'))       return 'checkout';
+  if (u.includes('/cart') || u.includes('/panier'))            return 'cart';
+  if (u.includes('/products/') || u.includes('?product'))     return 'product';
+  if (u.includes('/shop') || u.includes('/boutique'))         return 'shop';
+  return 'unknown';
+}
+
+// ── Fermer les popups / cookies ────────────────────────────────────────────
+
+async function dismissPopups(page) {
+  const closeSelectors = [
+    'button[class*="close"]', 'button[aria-label*="close"]', 'button[aria-label*="Close"]',
+    '.modal-close', '.popup-close', '[data-dismiss="modal"]',
+    'button:has-text("Accepter")', 'button:has-text("Accept")',
+    'button:has-text("OK")', 'button:has-text("Fermer")',
+    '.cookie-accept', '#cookie-accept', '[id*="cookie"] button'
+  ];
+  for (const sel of closeSelectors) {
+    try {
+      const el = await page.$(sel);
+      if (el && await el.isVisible()) {
+        await el.click();
+        await page.waitForTimeout(400);
+      }
+    } catch (_) {}
+  }
+}
+
+// ── Ajouter au panier ──────────────────────────────────────────────────────
+
+async function addToCart(page, platform, log) {
+  log({ type: 'info', msg: 'Ajout au panier...' });
+
+  // Selectionner une variante si disponible (taille, couleur, etc.)
+  const variantSelectors = [
+    'select[name="id"]',           // Shopify variant select
+    '.single-option-selector',
+    'select[id*="option"]',
+    'select[id*="variant"]',
+  ];
+  for (const sel of variantSelectors) {
+    try {
+      const el = await page.$(sel);
+      if (el) {
+        const options = await el.$$('option:not([disabled])');
+        if (options.length > 0) await options[0].click();
+      }
+    } catch (_) {}
+  }
+
+  // Boutons add-to-cart selon plateforme
+  const addToCartSelectors = [
+    // Shopify
+    '[name="add"]',
+    'button[data-action="add-to-cart"]',
+    '.product-form__submit',
+    '#AddToCart',
+    '[id*="AddToCart"]',
+    // WooCommerce
+    '.single_add_to_cart_button',
+    '[name="add-to-cart"]',
+    'button.add_to_cart_button',
+    // Generic
+    'button[class*="add-to-cart"]',
+    'button[class*="addtocart"]',
+    'button[id*="add-to-cart"]',
+    'input[value*="Ajouter"]',
+    'button:has-text("Ajouter au panier")',
+    'button:has-text("Add to cart")',
+    'button:has-text("Commander")',
+    'button:has-text("Acheter")',
+  ];
+
+  for (const sel of addToCartSelectors) {
+    try {
+      const btn = await page.$(sel);
+      if (btn && await btn.isVisible() && await btn.isEnabled()) {
+        await btn.click();
+        log({ type: 'ok', msg: `Produit ajoute au panier (${sel})` });
+        await page.waitForTimeout(2000);
+        return true;
+      }
+    } catch (_) {}
+  }
+
+  log({ type: 'warn', msg: 'Bouton add-to-cart non trouve, tentative de navigation directe vers checkout' });
+  return false;
+}
+
+// ── Naviguer vers le checkout ──────────────────────────────────────────────
+
+async function goToCheckout(page, platform, baseUrl, log) {
+  log({ type: 'info', msg: 'Navigation vers le checkout...' });
+
+  const origin = new URL(baseUrl).origin;
+
+  // D'abord essayer de cliquer sur un bouton "Checkout" / "Commander"
+  const checkoutBtnSelectors = [
+    'a[href*="/checkout"]',
+    'button:has-text("Checkout")',
+    'button:has-text("Commander")',
+    'a:has-text("Checkout")',
+    'a:has-text("Commander maintenant")',
+    '[name="checkout"]',
+    '.cart__checkout',
+    '#checkout-btn',
+  ];
+
+  for (const sel of checkoutBtnSelectors) {
+    try {
+      const btn = await page.$(sel);
+      if (btn && await btn.isVisible()) {
+        await btn.click();
+        await page.waitForLoadState('domcontentloaded', { timeout: 15000 });
+        log({ type: 'ok', msg: 'Navigation checkout via bouton' });
+        await page.waitForTimeout(2000);
+        return true;
+      }
+    } catch (_) {}
+  }
+
+  // Navigation directe selon plateforme
+  const checkoutUrls = platform === 'shopify'
+    ? [`${origin}/checkout`]
+    : [`${origin}/checkout`, `${origin}/commander`, `${origin}/passer-commande`];
+
+  for (const url of checkoutUrls) {
+    try {
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+      await page.waitForTimeout(2000);
+      const currentUrl = page.url();
+      if (!currentUrl.includes('cart') && currentUrl !== baseUrl) {
+        log({ type: 'ok', msg: `Checkout atteint: ${currentUrl}` });
+        return true;
+      }
+    } catch (_) {}
+  }
+
+  log({ type: 'warn', msg: 'Impossible de naviguer vers le checkout automatiquement' });
+  return false;
+}
+
+// ── Remplir le formulaire ──────────────────────────────────────────────────
 
 async function fillField(page, selectors, value) {
   for (const sel of selectors) {
     try {
       const el = await page.$(sel);
-      if (el) {
+      if (el && await el.isVisible()) {
+        await el.click({ force: true });
         await el.fill('');
-        await el.fill(value);
+        await el.type(value, { delay: 30 });
         return true;
       }
     } catch (_) {}
@@ -54,132 +201,137 @@ async function fillField(page, selectors, value) {
   return false;
 }
 
-async function selectOption(page, selectors, value) {
-  for (const sel of selectors) {
+async function fillCheckoutForm(page, platform, customer, log) {
+  log({ type: 'info', msg: `Remplissage formulaire (${platform})...` });
+  await page.waitForTimeout(1000);
+
+  if (platform === 'woocommerce') {
+    await fillField(page, ['#billing_first_name'], customer.firstName);
+    await fillField(page, ['#billing_last_name'],  customer.lastName);
+    await fillField(page, ['#billing_phone'],      customer.phone);
+    await fillField(page, ['#billing_email'],      customer.email);
+    await fillField(page, ['#billing_address_1'],  customer.address);
+    await fillField(page, ['#billing_city'],       customer.city);
+    await fillField(page, ['#billing_postcode'],   customer.zip);
+
+    // Wilaya/State select
     try {
-      const el = await page.$(sel);
-      if (el) {
-        // Try by label text first, then by value
-        await page.selectOption(sel, { label: value }).catch(() =>
-          page.selectOption(sel, { value: value }).catch(() => {})
-        );
-        return true;
+      await page.selectOption('#billing_state', { label: customer.wilaya }).catch(() => {});
+    } catch (_) {}
+
+    await fillField(page, ['#order_comments'], customer.note);
+
+    // COD payment
+    try {
+      await page.click('#payment_method_cod').catch(() =>
+        page.click('[value="cod"]').catch(() => {})
+      );
+      log({ type: 'ok', msg: 'COD selectionne' });
+    } catch (_) {}
+
+  } else if (platform === 'shopify') {
+    await fillField(page, ['#checkout_email', '[name="checkout[email]"]', 'input[type="email"]'], customer.email);
+    await fillField(page, ['#checkout_shipping_address_first_name', '[name="checkout[shipping_address][first_name]"]'], customer.firstName);
+    await fillField(page, ['#checkout_shipping_address_last_name',  '[name="checkout[shipping_address][last_name]"]'],  customer.lastName);
+    await fillField(page, ['#checkout_shipping_address_phone',      '[name="checkout[shipping_address][phone]"]'],      customer.phone);
+    await fillField(page, ['#checkout_shipping_address_address1',   '[name="checkout[shipping_address][address1]"]'],   customer.address);
+    await fillField(page, ['#checkout_shipping_address_city',       '[name="checkout[shipping_address][city]"]'],       customer.city);
+    await fillField(page, ['#checkout_shipping_address_zip',        '[name="checkout[shipping_address][zip]"]'],        customer.zip);
+
+  } else {
+    // Generic: detection par name/id/placeholder
+    const fields = [
+      { value: customer.firstName, hints: ['first_name', 'prenom', 'firstname', 'fname', 'given'] },
+      { value: customer.lastName,  hints: ['last_name', 'nom', 'lastname', 'lname', 'family'] },
+      { value: customer.phone,     hints: ['phone', 'tel', 'telephone', 'mobile', 'gsm'] },
+      { value: customer.email,     hints: ['email', 'mail', 'courriel'] },
+      { value: customer.address,   hints: ['address', 'adresse', 'addr', 'rue', 'street'] },
+      { value: customer.city,      hints: ['city', 'ville', 'commune', 'localite'] },
+      { value: customer.zip,       hints: ['zip', 'postal', 'postcode', 'code_postal'] },
+    ];
+
+    for (const field of fields) {
+      for (const hint of field.hints) {
+        const sels = [
+          `input[name*="${hint}" i]`, `input[id*="${hint}" i]`,
+          `input[placeholder*="${hint}" i]`, `textarea[name*="${hint}" i]`
+        ];
+        const ok = await fillField(page, sels, field.value);
+        if (ok) break;
       }
-    } catch (_) {}
-  }
-  return false;
-}
+    }
 
-// ── WooCommerce ────────────────────────────────────────────────────────────
-
-async function fillWooCommerce(page, customer, log) {
-  log({ type: 'info', msg: 'Plateforme detectee: WooCommerce' });
-
-  await fillField(page, ['#billing_first_name', '[name="billing_first_name"]'], customer.firstName);
-  await fillField(page, ['#billing_last_name',  '[name="billing_last_name"]'],  customer.lastName);
-  await fillField(page, ['#billing_phone',       '[name="billing_phone"]'],      customer.phone);
-  await fillField(page, ['#billing_email',       '[name="billing_email"]'],      customer.email);
-  await fillField(page, ['#billing_address_1',   '[name="billing_address_1"]'],  customer.address);
-  await fillField(page, ['#billing_city',        '[name="billing_city"]'],       customer.city);
-  await fillField(page, ['#billing_postcode',    '[name="billing_postcode"]'],   customer.zip);
-
-  // Wilaya/State
-  await selectOption(page, ['#billing_state', '[name="billing_state"]'], customer.wilaya);
-
-  // Order notes
-  await fillField(page, ['#order_comments', '[name="order_comments"]'], customer.note);
-
-  // Select COD payment
-  const codSelectors = [
-    '[for="payment_method_cod"]',
-    '#payment_method_cod',
-    '[value="cod"]'
-  ];
-  for (const sel of codSelectors) {
-    try {
-      await page.click(sel);
-      log({ type: 'ok', msg: 'Mode COD selectionne' });
-      break;
-    } catch (_) {}
-  }
-}
-
-// ── Shopify ────────────────────────────────────────────────────────────────
-
-async function fillShopify(page, customer, log) {
-  log({ type: 'info', msg: 'Plateforme detectee: Shopify' });
-
-  await fillField(page, ['#checkout_shipping_address_first_name', '[name="checkout[shipping_address][first_name]"]'], customer.firstName);
-  await fillField(page, ['#checkout_shipping_address_last_name',  '[name="checkout[shipping_address][last_name]"]'],  customer.lastName);
-  await fillField(page, ['#checkout_shipping_address_phone',      '[name="checkout[shipping_address][phone]"]'],      customer.phone);
-  await fillField(page, ['#checkout_email',                       '[name="checkout[email]"]'],                        customer.email);
-  await fillField(page, ['#checkout_shipping_address_address1',   '[name="checkout[shipping_address][address1]"]'],   customer.address);
-  await fillField(page, ['#checkout_shipping_address_city',       '[name="checkout[shipping_address][city]"]'],       customer.city);
-  await fillField(page, ['#checkout_shipping_address_zip',        '[name="checkout[shipping_address][zip]"]'],        customer.zip);
-}
-
-// ── Generic (site custom) ──────────────────────────────────────────────────
-
-async function fillGeneric(page, customer, log) {
-  log({ type: 'info', msg: 'Plateforme: generique - detection automatique des champs' });
-
-  const fieldMap = [
-    { value: customer.firstName, hints: ['first_name', 'prenom', 'firstname', 'given_name'] },
-    { value: customer.lastName,  hints: ['last_name', 'nom', 'lastname', 'family_name'] },
-    { value: customer.phone,     hints: ['phone', 'tel', 'telephone', 'mobile'] },
-    { value: customer.email,     hints: ['email', 'mail', 'e-mail'] },
-    { value: customer.address,   hints: ['address', 'adresse', 'addr', 'rue'] },
-    { value: customer.city,      hints: ['city', 'ville', 'commune'] },
-    { value: customer.zip,       hints: ['zip', 'postal', 'code_postal', 'postcode'] },
-  ];
-
-  for (const field of fieldMap) {
-    for (const hint of field.hints) {
-      const selectors = [
-        `input[name*="${hint}"]`,
-        `input[id*="${hint}"]`,
-        `input[placeholder*="${hint}"]`,
-        `textarea[name*="${hint}"]`
-      ];
-      const found = await fillField(page, selectors, field.value);
-      if (found) break;
+    // COD - chercher par texte
+    const codTexts = ['cash on delivery', 'cod', 'livraison', 'paiement.*livraison', 'contre.*remboursement'];
+    for (const text of codTexts) {
+      try {
+        const el = page.locator(`label`).filter({ hasText: new RegExp(text, 'i') }).first();
+        if (await el.isVisible({ timeout: 1000 })) {
+          await el.click();
+          log({ type: 'ok', msg: 'Option COD selectionnee' });
+          break;
+        }
+      } catch (_) {}
     }
   }
 
-  // Try to find and click COD option
-  const codTexts = ['cash on delivery', 'cod', 'paiement a la livraison', 'livraison'];
-  for (const text of codTexts) {
+  log({ type: 'ok', msg: 'Formulaire rempli' });
+}
+
+// ── Soumettre la commande ──────────────────────────────────────────────────
+
+async function submitOrder(page, log) {
+  const submitSelectors = [
+    '#place_order',
+    'button[name="woocommerce_checkout_place_order"]',
+    '[id*="place_order"]',
+    '[id*="place-order"]',
+    'button[type="submit"][class*="checkout"]',
+    'button[type="submit"][class*="order"]',
+    '.btn-place-order',
+    'button[type="submit"]',
+    'input[type="submit"]',
+  ];
+
+  for (const sel of submitSelectors) {
     try {
-      const el = await page.locator(`label:has-text("${text}")`).first();
-      if (await el.isVisible()) {
-        await el.click();
-        log({ type: 'ok', msg: 'Option COD trouvee et selectionnee' });
-        break;
+      const btn = await page.$(sel);
+      if (btn && await btn.isVisible() && await btn.isEnabled()) {
+        await btn.click();
+        log({ type: 'ok', msg: 'Commande soumise !' });
+        await page.waitForTimeout(3000);
+        return true;
       }
     } catch (_) {}
   }
+
+  log({ type: 'warn', msg: 'Bouton de soumission introuvable' });
+  return false;
 }
 
 // ── Logique principale ─────────────────────────────────────────────────────
 
 async function runOrderAutomation(config, log) {
-  const { url, count, headless, delay } = config;
-  // Sur Railway (env de prod), toujours headless
-  const isHeadless = process.env.RAILWAY_ENVIRONMENT ? true : headless !== false;
+  const { url, count, delay } = config;
+  const isHeadless = process.env.RAILWAY_ENVIRONMENT ? true : config.headless !== false;
+
   const browser = await chromium.launch({
     headless: isHeadless,
     args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
   });
+
+  let successCount = 0;
 
   for (let i = 1; i <= count; i++) {
     if (!browser.isConnected()) break;
 
     const customer = generateFakeCustomer();
     log({ type: 'info', msg: `\n─── Commande ${i}/${count} ───` });
-    log({ type: 'info', msg: `Client: ${customer.firstName} ${customer.lastName} | Tel: ${customer.phone}` });
+    log({ type: 'info', msg: `Client: ${customer.firstName} ${customer.lastName} | ${customer.phone} | ${customer.wilaya}` });
 
     const context = await browser.newContext({
-      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36'
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+      viewport: { width: 1280, height: 800 }
     });
     const page = await context.newPage();
 
@@ -187,65 +339,60 @@ async function runOrderAutomation(config, log) {
       // 1. Charger la page
       log({ type: 'info', msg: `Chargement: ${url}` });
       await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-      await page.waitForTimeout(1500);
+      await page.waitForTimeout(2000);
+      await dismissPopups(page);
 
-      // 2. Detecter la plateforme et remplir
+      // 2. Detecter plateforme et type de page
       const platform = await detectPlatform(page);
-      if (platform === 'woocommerce')      await fillWooCommerce(page, customer, log);
-      else if (platform === 'shopify')     await fillShopify(page, customer, log);
-      else                                 await fillGeneric(page, customer, log);
+      const pageType = detectPageType(page.url());
+      log({ type: 'info', msg: `Plateforme: ${platform} | Page: ${pageType}` });
+
+      // 3. Si page produit → ajouter au panier → aller au checkout
+      if (pageType === 'product' || pageType === 'shop' || pageType === 'unknown') {
+        const added = await addToCart(page, platform, log);
+        await dismissPopups(page);
+
+        // Verifier si on est deja redirige vers checkout
+        const afterAddUrl = page.url();
+        if (!afterAddUrl.includes('checkout')) {
+          await goToCheckout(page, platform, url, log);
+        }
+      } else if (pageType === 'cart') {
+        await goToCheckout(page, platform, url, log);
+      }
+
+      await dismissPopups(page);
+
+      // 4. Remplir le formulaire checkout
+      const finalPlatform = await detectPlatform(page);
+      await fillCheckoutForm(page, finalPlatform, customer, log);
 
       await page.waitForTimeout(800);
 
-      // 3. Soumettre si demande
+      // 5. Soumettre si active
       if (config.submit) {
-        const submitSelectors = [
-          '#place_order',
-          '[name="woocommerce_checkout_place_order"]',
-          'button[type="submit"]',
-          '.btn-place-order',
-          '[value="place_order"]',
-          'input[type="submit"]'
-        ];
-        let submitted = false;
-        for (const sel of submitSelectors) {
-          try {
-            const btn = await page.$(sel);
-            if (btn && await btn.isVisible()) {
-              await btn.click();
-              log({ type: 'ok', msg: `Commande soumise avec succes` });
-              submitted = true;
-              await page.waitForTimeout(2000);
-              break;
-            }
-          } catch (_) {}
-        }
-        if (!submitted) {
-          log({ type: 'warn', msg: 'Bouton de soumission non trouve - formulaire rempli uniquement' });
-        }
+        await submitOrder(page, log);
+        successCount++;
       } else {
-        log({ type: 'ok', msg: 'Formulaire rempli (mode apercu - pas de soumission)' });
+        log({ type: 'ok', msg: 'Formulaire rempli (soumission desactivee)' });
+        successCount++;
       }
 
     } catch (err) {
       log({ type: 'error', msg: `Erreur commande ${i}: ${err.message}` });
     } finally {
-      if (!headless) {
-        await page.waitForTimeout(3000);
-      }
       await context.close();
     }
 
-    // Delai entre commandes
     if (i < count) {
       const waitMs = (delay || 3) * 1000;
-      log({ type: 'info', msg: `Attente ${delay || 3}s avant la prochaine commande...` });
+      log({ type: 'info', msg: `Attente ${delay || 3}s...` });
       await new Promise(r => setTimeout(r, waitMs));
     }
   }
 
   await browser.close();
-  log({ type: 'ok', msg: `\nTermine ! ${count} commande(s) traitee(s).` });
+  log({ type: 'ok', msg: `\nTermine ! ${successCount}/${count} commande(s) traitee(s).` });
 }
 
 module.exports = { runOrderAutomation };
