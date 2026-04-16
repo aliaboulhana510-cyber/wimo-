@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>COD Order Tester</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <div class="sidebar-logo">
+        <span class="logo-icon">⚡</span>
+        <span>COD Tester</span>
+      </div>
+
+      <div class="sidebar-section">
+        <label class="field-label">URL du site cible *</label>
+        <input type="url" id="targetUrl" class="field-input"
+               placeholder="https://votre-boutique.com/checkout"
+               required />
+        <p class="field-hint">Page checkout ou panier de votre site</p>
+      </div>
+
+      <div class="sidebar-section">
+        <label class="field-label">Nombre de commandes</label>
+        <div class="number-input">
+          <button onclick="changeCount(-1)">-</button>
+          <input type="number" id="orderCount" value="1" min="1" max="50" />
+          <button onclick="changeCount(1)">+</button>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <label class="field-label">Delai entre commandes (sec)</label>
+        <input type="range" id="delayRange" min="1" max="30" value="3"
+               oninput="document.getElementById('delayVal').textContent = this.value" />
+        <span class="range-val"><span id="delayVal">3</span>s</span>
+      </div>
+
+      <div class="sidebar-section">
+        <label class="toggle-row">
+          <span>Soumettre le formulaire</span>
+          <label class="switch">
+            <input type="checkbox" id="submitToggle" />
+            <span class="slider"></span>
+          </label>
+        </label>
+        <p class="field-hint warning">Desactive = remplissage seul (recommande pour les tests)</p>
+      </div>
+
+      <div class="sidebar-section">
+        <label class="toggle-row">
+          <span>Navigateur visible</span>
+          <label class="switch">
+            <input type="checkbox" id="headlessToggle" />
+            <span class="slider"></span>
+          </label>
+        </label>
+        <p class="field-hint">Active pour voir le navigateur en action</p>
+      </div>
+
+      <div class="sidebar-actions">
+        <button class="btn-start" id="startBtn" onclick="startOrders()">
+          Lancer les commandes
+        </button>
+        <button class="btn-stop" id="stopBtn" onclick="stopOrders()" disabled>
+          Arreter
+        </button>
+      </div>
+
+      <div class="sidebar-footer">
+        <p>Utiliser uniquement sur vos propres sites ou avec autorisation explicite.</p>
+      </div>
+    </aside>
+
+    <!-- MAIN -->
+    <main class="main">
+      <div class="main-header">
+        <div>
+          <h1>Journal d'execution</h1>
+          <p class="subtitle">Les logs apparaissent ici en temps reel</p>
+        </div>
+        <div class="header-actions">
+          <div class="status-badge" id="statusBadge">En attente</div>
+          <button class="btn-clear" onclick="clearLogs()">Vider</button>
+        </div>
+      </div>
+
+      <!-- STATS -->
+      <div class="stats-row">
+        <div class="stat-card">
+          <div class="stat-val" id="statTotal">0</div>
+          <div class="stat-label">Total</div>
+        </div>
+        <div class="stat-card success">
+          <div class="stat-val" id="statOk">0</div>
+          <div class="stat-label">Succes</div>
+        </div>
+        <div class="stat-card error">
+          <div class="stat-val" id="statErr">0</div>
+          <div class="stat-label">Erreurs</div>
+        </div>
+        <div class="stat-card warn">
+          <div class="stat-val" id="statWarn">0</div>
+          <div class="stat-label">Avertissements</div>
+        </div>
+      </div>
+
+      <!-- LOGS -->
+      <div class="logs-container" id="logsContainer">
+        <div class="log-placeholder">
+          <span class="placeholder-icon">📋</span>
+          <p>Configurez les parametres et lancez les commandes</p>
+        </div>
+      </div>
+
+      <!-- FAKE DATA PREVIEW -->
+      <div class="preview-section">
+        <div class="preview-header">
+          <h3>Apercu des donnees generees</h3>
+          <button class="btn-refresh" onclick="refreshPreview()">Regenerer</button>
+        </div>
+        <div class="preview-grid" id="previewGrid"></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
